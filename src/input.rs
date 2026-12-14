@@ -1,4 +1,5 @@
 use super::app::{App, DragMode};
+use super::config::save_accent_color;
 use super::helpers::{action, open_file, prompt, set_enabled, unique_name, valid_name};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -39,6 +40,9 @@ pub(crate) fn make_menu(hidden: bool, show_grid: bool) -> gio::Menu {
         menu.append_section(None, &item_ops);
     }
     menu.append_section(None, &view_ops);
+    let theme_ops = gio::Menu::new();
+    theme_ops.append(Some("Customize Theme..."), Some("desk.customize-theme"));
+    menu.append_section(None, &theme_ops);
     menu
 }
 
@@ -52,6 +56,113 @@ fn collect_menu_buttons(widget: &gtk::Widget, buttons: &mut Vec<gtk::Widget>) {
         collect_menu_buttons(&current, buttons);
         child = current.next_sibling();
     }
+}
+
+#[allow(deprecated)]
+fn open_theme_picker(parent: &gtk::ApplicationWindow, app: &Rc<App>) {
+    let initial_color = app.accent_color();
+    let window = gtk::Window::builder()
+        .title("Customize Theme")
+        .transient_for(parent)
+        .modal(true)
+        .default_width(420)
+        .resizable(false)
+        .build();
+    window.add_css_class("lunade-theme-picker");
+
+    let chooser = gtk::ColorChooserWidget::new();
+    chooser.set_use_alpha(false);
+    chooser.set_show_editor(true);
+    chooser.set_rgba(&initial_color);
+    chooser.add_css_class("theme-picker-chooser");
+
+    let error_label = gtk::Label::new(None);
+    error_label.add_css_class("theme-picker-error");
+    error_label.set_visible(false);
+    {
+        let app = app.clone();
+        let error_label = error_label.clone();
+        chooser.connect_rgba_notify(move |chooser| {
+            match app.update_accent_color(&chooser.rgba()) {
+                Ok(()) => error_label.set_visible(false),
+                Err(error) => {
+                    error_label.set_text(&format!("Could not preview theme: {error}"));
+                    error_label.set_visible(true);
+                }
+            }
+        });
+    }
+
+    let cancel = gtk::Button::with_label("Cancel");
+    cancel.add_css_class("theme-picker-cancel");
+    let apply = gtk::Button::with_label("Apply");
+    apply.add_css_class("suggested-action");
+    apply.add_css_class("theme-picker-apply");
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    buttons.set_halign(gtk::Align::End);
+    buttons.add_css_class("theme-picker-actions");
+    buttons.append(&cancel);
+    buttons.append(&apply);
+
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(16)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    content.add_css_class("theme-picker-content");
+    content.append(&chooser);
+    content.append(&error_label);
+    content.append(&buttons);
+    window.set_child(Some(&content));
+
+    let applied = Rc::new(std::cell::Cell::new(false));
+    {
+        let window = window.clone();
+        cancel.connect_clicked(move |_| window.close());
+    }
+    {
+        let window = window.clone();
+        let app = app.clone();
+        let chooser = chooser.clone();
+        let error_label = error_label.clone();
+        let applied = applied.clone();
+        apply.connect_clicked(move |_| {
+            let color = chooser.rgba();
+            match app.update_accent_color(&color) {
+                Ok(()) => match save_accent_color(&color) {
+                    Ok(()) => {
+                        applied.set(true);
+                        window.close();
+                    }
+                    Err(error) => {
+                        error_label.set_text(&format!("Could not save theme: {error}"));
+                        error_label.set_visible(true);
+                    }
+                },
+                Err(error) => {
+                    error_label.set_text(&format!("Could not preview theme: {error}"));
+                    error_label.set_visible(true);
+                }
+            }
+        });
+    }
+    {
+        let app = app.clone();
+        let initial_color = initial_color.clone();
+        window.connect_close_request(move |_| {
+            if !applied.get() {
+                if let Err(error) = app.update_accent_color(&initial_color) {
+                    eprintln!("lunade: could not restore theme preview: {error}");
+                }
+            }
+            glib::Propagation::Proceed
+        });
+    }
+
+    window.present();
 }
 
 pub(crate) fn setup_mouse(
@@ -372,6 +483,13 @@ pub(crate) fn setup_actions(
             a.grid.set_visible(show_grid);
             a.grid.queue_draw();
             a.save_positions();
+        });
+    }
+    {
+        let app = app.clone();
+        let parent = window.clone();
+        action(&group, "customize-theme", move || {
+            open_theme_picker(&parent, &app);
         });
     }
     window.insert_action_group("desk", Some(&group));

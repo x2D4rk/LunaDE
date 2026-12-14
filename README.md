@@ -11,6 +11,8 @@ windows and panels.
 - Double-click an icon to open it.
 - Right-click for common file actions, including creating, renaming, and
   moving items to the trash.
+- Choose an accent color from the context menu and preview it live on the
+  bundled folder icon without changing selection styling.
 - Configure the displayed folder, icon size, grid spacing, and hidden-file
   visibility; optional GTK CSS can customize the appearance.
 
@@ -52,5 +54,6 @@ LunaDE displays your XDG Desktop folder by default, falling back to
 sizes, grid-cell dimensions, padding, hidden-file visibility, and software
 rendering. Software rendering is enabled by default to reduce GPU memory use;
 set `software_renderer = false` in `~/.config/lunade/config.toml` to use the
-GPU renderer instead. Icon positions are saved automatically, and a GTK CSS
-file can provide additional styling.
+GPU renderer instead. The folder icon tint is saved in
+`~/.config/lunade/theme.toml`, while icon positions are saved automatically.
+A GTK CSS file can provide additional styling.

@@ -1,4 +1,4 @@
-use gtk4::glib;
+use gtk4::{gdk, glib};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -54,6 +54,47 @@ pub(crate) fn load_config() -> Config {
     read_user_file("config.toml")
         .and_then(|s| toml::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+pub(crate) fn load_accent_color() -> gdk::RGBA {
+    let default = gdk::RGBA::parse("#4cc2ff").expect("default accent color must be valid");
+    let Some(settings) = read_user_file("theme.toml") else {
+        return default;
+    };
+
+    match toml::from_str::<ThemeSettings>(&settings) {
+        Ok(settings) => match gdk::RGBA::parse(&settings.accent_color) {
+            Ok(color) => color,
+            Err(error) => {
+                eprintln!("lunade: invalid accent color in theme.toml: {error}");
+                default
+            }
+        },
+        Err(error) => {
+            eprintln!("lunade: invalid theme.toml: {error}");
+            default
+        }
+    }
+}
+
+pub(crate) fn save_accent_color(color: &gdk::RGBA) -> std::io::Result<()> {
+    fn channel(value: f32) -> u8 {
+        (value.clamp(0.0, 1.0) * 255.0).round() as u8
+    }
+
+    let settings = format!(
+        "accent_color = \"#{:02X}{:02X}{:02X}\"\n",
+        channel(color.red()),
+        channel(color.green()),
+        channel(color.blue())
+    );
+    std::fs::create_dir_all(config_dir())?;
+    std::fs::write(config_dir().join("theme.toml"), settings)
+}
+
+#[derive(Deserialize)]
+struct ThemeSettings {
+    accent_color: String,
 }
 
 pub(crate) fn desktop_dir(cfg: &Config) -> PathBuf {
