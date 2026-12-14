@@ -1,7 +1,8 @@
 use super::config::{config_dir, Config, Layout};
 use super::helpers::nearest_free;
+use gtk::gdk_pixbuf::prelude::*;
 use gtk::prelude::*;
-use gtk::{gio, glib, pango};
+use gtk::{gdk, gio, glib, pango};
 use gtk4 as gtk;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
@@ -16,6 +17,7 @@ pub(crate) struct Item {
     pub(crate) file: gio::File,
     pub(crate) cell: (i32, i32),
     pub(crate) widget: gtk::Box,
+    pub(crate) folder_icon: Option<gtk::Image>,
     pub(crate) selected: bool,
 }
 
@@ -56,10 +58,107 @@ pub(crate) struct App {
     pub(crate) canvas: gtk::Fixed,
     pub(crate) grid: gtk::DrawingArea,
     pub(crate) rubber: gtk::Box,
+    pub(crate) accent_color: RefCell<gdk::RGBA>,
     pub(crate) st: RefCell<State>,
 }
 
-fn build_item(info: &gio::FileInfo, cfg: &Config) -> gtk::Box {
+const FOLDER_ICON_PNG: &[u8] = include_bytes!("../assets/folder-icon.png");
+
+fn tint_pixel(red: u8, green: u8, blue: u8, alpha: u8, color: &gdk::RGBA) -> [u8; 4] {
+    let luminance = (0.2126 * red as f32 + 0.7152 * green as f32 + 0.0722 * blue as f32) / 255.0;
+    let channel = |value: f32| (value * luminance * 255.0).round() as u8;
+    [
+        channel(color.red()),
+        channel(color.green()),
+        channel(color.blue()),
+        alpha,
+    ]
+}
+
+fn tinted_folder_pixbuf(color: &gdk::RGBA, size: i32) -> Result<gtk::gdk_pixbuf::Pixbuf, String> {
+    let loader =
+        gtk::gdk_pixbuf::PixbufLoader::with_type("png").map_err(|error| error.to_string())?;
+    loader
+        .write(FOLDER_ICON_PNG)
+        .map_err(|error| error.to_string())?;
+    loader.close().map_err(|error| error.to_string())?;
+    let source = loader
+        .pixbuf()
+        .ok_or_else(|| "PNG loader produced no image".to_string())?
+        .scale_simple(
+            size.max(1),
+            size.max(1),
+            gtk::gdk_pixbuf::InterpType::Bilinear,
+        )
+        .ok_or_else(|| "could not scale folder icon PNG".to_string())?;
+    if source.n_channels() != 4 || !source.has_alpha() {
+        return Err("folder icon PNG must have an alpha channel".to_string());
+    }
+
+    let width = source.width();
+    let height = source.height();
+    let source_stride = source.rowstride() as usize;
+    let source_pixels = source.read_pixel_bytes();
+    let source_pixels = source_pixels.as_ref();
+    let target_stride = width as usize * 4;
+    let mut target_pixels = vec![0; target_stride * height as usize];
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let source_offset = y * source_stride + x * 4;
+            let target_offset = y * target_stride + x * 4;
+            target_pixels[target_offset..target_offset + 4].copy_from_slice(&tint_pixel(
+                source_pixels[source_offset],
+                source_pixels[source_offset + 1],
+                source_pixels[source_offset + 2],
+                source_pixels[source_offset + 3],
+                color,
+            ));
+        }
+    }
+
+    let tinted = gtk::gdk_pixbuf::Pixbuf::from_mut_slice(
+        target_pixels,
+        gtk::gdk_pixbuf::Colorspace::Rgb,
+        true,
+        8,
+        width,
+        height,
+        target_stride as i32,
+    );
+    Ok(tinted)
+}
+
+fn render_folder_icon(color: &gdk::RGBA, size: i32) -> Result<gdk::Texture, String> {
+    tinted_folder_pixbuf(color, size).map(|pixbuf| gdk::Texture::for_pixbuf(&pixbuf))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{gtk, tint_pixel, tinted_folder_pixbuf};
+
+    #[test]
+    fn tint_preserves_shading_and_alpha() {
+        let accent = gtk::gdk::RGBA::parse("#336699").expect("valid test color");
+
+        assert_eq!(tint_pixel(255, 255, 255, 127, &accent), [51, 102, 153, 127]);
+        assert_eq!(tint_pixel(128, 128, 128, 255, &accent), [26, 51, 77, 255]);
+    }
+
+    #[test]
+    fn supplied_folder_png_loads_at_configured_size() {
+        let accent = gtk::gdk::RGBA::parse("#336699").expect("valid test color");
+        let icon = tinted_folder_pixbuf(&accent, 48).expect("folder PNG should load");
+
+        assert_eq!((icon.width(), icon.height()), (48, 48));
+        assert!(icon.has_alpha());
+    }
+}
+
+fn build_item(
+    info: &gio::FileInfo,
+    cfg: &Config,
+    folder_texture: Option<&gdk::Texture>,
+) -> (gtk::Box, Option<gtk::Image>) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     outer.set_size_request(cfg.cell_width, cfg.cell_height);
     outer.add_css_class("desk-item");
@@ -71,9 +170,18 @@ fn build_item(info: &gio::FileInfo, cfg: &Config) -> gtk::Box {
 
     let img = gtk::Image::new();
     img.set_pixel_size(cfg.icon_size);
-    if let Some(icon) = info.icon() {
-        img.set_from_gicon(&icon);
-    }
+    let folder_icon = match (info.file_type() == gio::FileType::Directory, folder_texture) {
+        (true, Some(texture)) => {
+            img.set_paintable(Some(texture));
+            Some(img.clone())
+        }
+        _ => {
+            if let Some(icon) = info.icon() {
+                img.set_from_gicon(&icon);
+            }
+            None
+        }
+    };
 
     let lbl = gtk::Label::new(Some(&info.display_name()));
     lbl.set_wrap(true);
@@ -86,10 +194,30 @@ fn build_item(info: &gio::FileInfo, cfg: &Config) -> gtk::Box {
     inner.append(&img);
     inner.append(&lbl);
     outer.append(&inner);
-    outer
+    (outer, folder_icon)
 }
 
 impl App {
+    pub(crate) fn accent_color(&self) -> gdk::RGBA {
+        self.accent_color.borrow().clone()
+    }
+
+    pub(crate) fn update_accent_color(&self, color: &gdk::RGBA) -> Result<(), String> {
+        let texture = render_folder_icon(color, self.cfg.icon_size)?;
+        self.accent_color.replace(color.clone());
+        let icons: Vec<gtk::Image> = self
+            .st
+            .borrow()
+            .items
+            .iter()
+            .filter_map(|item| item.folder_icon.clone())
+            .collect();
+        for icon in icons {
+            icon.set_paintable(Some(&texture));
+        }
+        Ok(())
+    }
+
     pub(crate) fn cell_px(&self, c: (i32, i32)) -> (f64, f64) {
         (
             (self.cfg.padding + c.0 * self.cfg.cell_width) as f64,
@@ -212,6 +340,21 @@ impl App {
             return;
         }
 
+        let folder_texture = if infos
+            .iter()
+            .any(|info| info.file_type() == gio::FileType::Directory)
+        {
+            match render_folder_icon(&self.accent_color.borrow(), self.cfg.icon_size) {
+                Ok(texture) => Some(texture),
+                Err(error) => {
+                    eprintln!("lunade: could not render custom folder icon: {error}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         let names: HashSet<String> = infos
             .iter()
             .map(|i| i.name().to_string_lossy().to_string())
@@ -224,7 +367,7 @@ impl App {
 
         for info in &infos {
             let name = info.name().to_string_lossy().to_string();
-            let widget = build_item(info, &self.cfg);
+            let (widget, folder_icon) = build_item(info, &self.cfg, folder_texture.as_ref());
             let mut cell = (-1, -1);
             match st.positions.get(&name).copied() {
                 Some(c)
@@ -240,6 +383,7 @@ impl App {
                 name,
                 cell,
                 widget,
+                folder_icon,
             });
         }
 

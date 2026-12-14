@@ -1,5 +1,5 @@
 use super::app::{schedule_reload, App, DragMode, State};
-use super::config::{desktop_dir, load_layout, Config};
+use super::config::{desktop_dir, load_accent_color, load_layout, Config};
 use super::input::{setup_actions, setup_mouse};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -102,6 +102,7 @@ pub(crate) fn build_ui(gapp: &gtk::Application, cfg: &Config) {
         canvas,
         grid,
         rubber,
+        accent_color: RefCell::new(load_accent_color()),
         st: RefCell::new(State {
             items: Vec::new(),
             positions: layout.positions,

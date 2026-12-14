@@ -51,6 +51,45 @@ popover.lunade-context-menu .lunade-menu-first:hover {
 popover.lunade-context-menu .lunade-menu-last:hover {
     border-radius: 0 0 9px 9px;
 }
+
+window.lunade-theme-picker {
+    background-color: alpha(#181a20, 0.96);
+    color: white;
+    border: 1px solid alpha(#4cc2ff, 0.20);
+    border-radius: 14px;
+}
+window.lunade-theme-picker headerbar {
+    background-color: #181a20;
+    box-shadow: none;
+}
+.lunade-theme-picker .theme-picker-content {
+    background-color: transparent;
+}
+.lunade-theme-picker .theme-picker-chooser {
+    background-color: alpha(#181a20, 0.55);
+    border-radius: 10px;
+    padding: 6px;
+}
+.lunade-theme-picker .theme-picker-error {
+    color: #ff8c9b;
+}
+.lunade-theme-picker .theme-picker-cancel {
+    background-color: alpha(white, 0.07);
+    color: white;
+    border-radius: 8px;
+}
+.lunade-theme-picker .theme-picker-cancel:hover {
+    background-color: alpha(#4cc2ff, 0.24);
+}
+.lunade-theme-picker .theme-picker-apply {
+    background-color: #4cc2ff;
+    color: #101820;
+    border-radius: 8px;
+    font-weight: 700;
+}
+.lunade-theme-picker .theme-picker-apply:hover {
+    background-color: alpha(#4cc2ff, 0.82);
+}
 "#;
 
     let display = gdk::Display::default().expect("no display");
