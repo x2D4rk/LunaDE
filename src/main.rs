@@ -125,6 +125,20 @@ window.windesk, window.windesk overlay { background: transparent; }
     background: alpha(#4cc2ff, 0.20);
     border: 1px solid #4cc2ff;
 }
+
+popover.windesk-context-menu {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+}
+popover.windesk-context-menu > contents {
+    background-color: alpha(#181a20, 0.92);
+    border: none;
+    border-radius: 14px;
+    box-shadow: 0 7px 20px alpha(black, 0.48);
+    padding: 5px;
+}
 "#;
 
     let display = gdk::Display::default().expect("no display");
@@ -816,6 +830,7 @@ fn setup_mouse(app: &Rc<App>, window: &gtk::ApplicationWindow, group: &gio::Simp
             };
             let menu = make_menu(icons_hidden, show_grid);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
+            pop.add_css_class("windesk-context-menu");
             pop.set_parent(&app.root);
             pop.set_has_arrow(false);
             pop.set_halign(gtk::Align::Start);
