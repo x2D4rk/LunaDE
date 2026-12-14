@@ -50,5 +50,7 @@ build.
 LunaDE displays your XDG Desktop folder by default, falling back to
 `~/Desktop`. A TOML settings file can customize the folder, icon and label
 sizes, grid-cell dimensions, padding, hidden-file visibility, and software
-rendering. Icon positions are saved automatically, and a GTK CSS file can
-provide additional styling.
+rendering. Software rendering is enabled by default to reduce GPU memory use;
+set `software_renderer = false` in `~/.config/lunade/config.toml` to use the
+GPU renderer instead. Icon positions are saved automatically, and a GTK CSS
+file can provide additional styling.

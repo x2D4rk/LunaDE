@@ -21,7 +21,7 @@ pub(crate) struct Config {
     pub(crate) desktop_dir: Option<String>,
     /// Padding around the whole grid, px.
     pub(crate) padding: i32,
-    /// Use GTK's software renderer (less RAM, no GPU). Off by default.
+    /// Use GTK's software renderer to reduce GPU memory use.
     pub(crate) software_renderer: bool,
 }
 
@@ -35,7 +35,7 @@ impl Default for Config {
             show_hidden: false,
             desktop_dir: None,
             padding: 16,
-            software_renderer: false,
+            software_renderer: true,
         }
     }
 }
