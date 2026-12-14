@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "shell",
+      "command": "cargo build --release",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "install and restart",
+      "type": "shell",
+      "dependsOn": "build",
+      "command": "pkill -x windesk; sleep 1; install -m 755 target/release/windesk ~/.local/bin/windesk && (setsid -f ~/.local/bin/windesk >/tmp/windesk.log 2>&1); sleep 1; echo '--- windesk log ---'; cat /tmp/windesk.log; pgrep -x windesk >/dev/null && echo 'RESULT: windesk is running' || echo 'RESULT: windesk is NOT running'",
+      "problemMatcher": []
+    }
+  ]
+}
