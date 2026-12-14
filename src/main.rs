@@ -88,6 +88,8 @@ struct Layout {
     #[serde(default)]
     hidden: bool,
     #[serde(default)]
+    show_grid: bool,
+    #[serde(default)]
     positions: BTreeMap<String, (i32, i32)>,
 }
 
@@ -285,6 +287,7 @@ struct State {
     click_cell: (i32, i32),
     reload_pending: bool,
     icons_hidden: bool,
+    show_grid: bool,
     monitor: Option<gio::FileMonitor>,
 }
 
@@ -293,6 +296,7 @@ struct App {
     dir: PathBuf,
     root: gtk::Overlay,
     canvas: gtk::Fixed,
+    grid: gtk::DrawingArea,
     rubber: gtk::Box,
     st: RefCell<State>,
 }
@@ -402,6 +406,7 @@ impl App {
             let st = self.st.borrow();
             Layout {
                 hidden: st.icons_hidden,
+                show_grid: st.show_grid,
                 positions: st.positions.clone(),
             }
         };
@@ -591,7 +596,7 @@ fn schedule_reload(app: &Rc<App>) {
 
 // ───────────────────────────── input ─────────────────────────────
 
-fn make_menu(hidden: bool) -> gio::Menu {
+fn make_menu(hidden: bool, show_grid: bool) -> gio::Menu {
     let menu = gio::Menu::new();
     let create = gio::Menu::new();
     create.append(Some("New Folder"), Some("desk.new-folder"));
@@ -608,6 +613,14 @@ fn make_menu(hidden: bool) -> gio::Menu {
             "Hide Desktop Icons"
         }),
         Some("desk.toggle-icons"),
+    );
+    view_ops.append(
+        Some(if show_grid {
+            "Hide Grid Lines"
+        } else {
+            "Show Grid Lines"
+        }),
+        Some("desk.toggle-grid"),
     );
     if !hidden {
         view_ops.append(Some("Reset Icon Layout"), Some("desk.reset-layout"));
@@ -797,7 +810,11 @@ fn setup_mouse(app: &Rc<App>, window: &gtk::ApplicationWindow, group: &gio::Simp
 
             // Parent is the overlay (not the canvas) so clicks inside the menu
             // never reach the canvas gestures and clear the selection.
-            let menu = make_menu(app.st.borrow().icons_hidden);
+            let (icons_hidden, show_grid) = {
+                let st = app.st.borrow();
+                (st.icons_hidden, st.show_grid)
+            };
+            let menu = make_menu(icons_hidden, show_grid);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
             pop.set_parent(&app.root);
             pop.set_has_arrow(false);
@@ -904,6 +921,19 @@ fn setup_actions(app: &Rc<App>, window: &gtk::ApplicationWindow) -> gio::SimpleA
             a.root.queue_draw();
         });
     }
+    {
+        let a = app.clone();
+        action(&group, "toggle-grid", move || {
+            let show_grid = {
+                let mut st = a.st.borrow_mut();
+                st.show_grid = !st.show_grid;
+                st.show_grid
+            };
+            a.grid.set_visible(show_grid);
+            a.grid.queue_draw();
+            a.save_positions();
+        });
+    }
     window.insert_action_group("desk", Some(&group));
     group
 }
@@ -947,8 +977,32 @@ fn setup_layer(window: &gtk::ApplicationWindow) {
     }
 }
 
+fn draw_grid_lines(cr: &gtk::cairo::Context, width: i32, height: i32, cfg: &Config) {
+    let cols = ((width - 2 * cfg.padding) / cfg.cell_width).max(1);
+    let rows = ((height - 2 * cfg.padding) / cfg.cell_height).max(1);
+    let left = cfg.padding as f64 + 0.5;
+    let top = cfg.padding as f64 + 0.5;
+    let right = (cfg.padding + cols * cfg.cell_width) as f64 - 0.5;
+    let bottom = (cfg.padding + rows * cfg.cell_height) as f64 - 0.5;
+
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.28);
+    cr.set_line_width(1.0);
+    for col in 0..=cols {
+        let x = (cfg.padding + col * cfg.cell_width) as f64 + 0.5;
+        cr.move_to(x, top);
+        cr.line_to(x, bottom);
+    }
+    for row in 0..=rows {
+        let y = (cfg.padding + row * cfg.cell_height) as f64 + 0.5;
+        cr.move_to(left, y);
+        cr.line_to(right, y);
+    }
+    cr.stroke().expect("failed to draw desktop grid");
+}
+
 fn build_ui(gapp: &gtk::Application, cfg: &Config) {
     let dir = desktop_dir(cfg);
+    let layout = load_layout();
 
     let window = gtk::ApplicationWindow::builder()
         .application(gapp)
@@ -960,6 +1014,16 @@ fn build_ui(gapp: &gtk::Application, cfg: &Config) {
     let canvas = gtk::Fixed::new();
     canvas.set_hexpand(true);
     canvas.set_vexpand(true);
+
+    let grid = gtk::DrawingArea::new();
+    grid.set_hexpand(true);
+    grid.set_vexpand(true);
+    grid.set_can_target(false);
+    grid.set_visible(layout.show_grid);
+    let grid_cfg = cfg.clone();
+    grid.set_draw_func(move |_, cr, width, height| {
+        draw_grid_lines(cr, width, height, &grid_cfg);
+    });
 
     let rubber = gtk::Box::new(gtk::Orientation::Vertical, 0);
     rubber.add_css_class("windesk-rubber");
@@ -978,21 +1042,23 @@ fn build_ui(gapp: &gtk::Application, cfg: &Config) {
 
     let root = gtk::Overlay::new();
     root.set_child(Some(&backdrop));
+    root.add_overlay(&grid);
     root.add_overlay(&canvas);
     root.add_overlay(&rubber);
     window.set_child(Some(&root));
 
-    let layout = load_layout();
     let app = Rc::new(App {
         cfg: cfg.clone(),
         dir: dir.clone(),
         root,
         canvas,
+        grid,
         rubber,
         st: RefCell::new(State {
             items: Vec::new(),
             positions: layout.positions,
             icons_hidden: layout.hidden,
+            show_grid: layout.show_grid,
             cols: 1,
             rows: 1,
             drag: DragMode::None,
