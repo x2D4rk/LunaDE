@@ -17,6 +17,8 @@ pub(crate) struct Item {
     pub(crate) file: gio::File,
     pub(crate) cell: (i32, i32),
     pub(crate) widget: gtk::Box,
+    pub(crate) label: gtk::Label,
+    pub(crate) rename_editor: gtk::TextView,
     pub(crate) folder_icon: Option<gtk::Image>,
     pub(crate) selected: bool,
 }
@@ -158,7 +160,7 @@ fn build_item(
     info: &gio::FileInfo,
     cfg: &Config,
     folder_texture: Option<&gdk::Texture>,
-) -> (gtk::Box, Option<gtk::Image>) {
+) -> (gtk::Box, gtk::Label, gtk::TextView, Option<gtk::Image>) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     outer.set_size_request(cfg.cell_width, cfg.cell_height);
     outer.add_css_class("desk-item");
@@ -191,10 +193,25 @@ fn build_item(
     lbl.set_justify(gtk::Justification::Center);
     lbl.set_max_width_chars(cfg.label_chars);
 
+    let label_overlay = gtk::Overlay::new();
+    label_overlay.set_child(Some(&lbl));
+
+    let rename_editor = gtk::TextView::new();
+    rename_editor.set_wrap_mode(gtk::WrapMode::WordChar);
+    rename_editor.set_justification(gtk::Justification::Center);
+    rename_editor.set_left_margin(0);
+    rename_editor.set_right_margin(0);
+    rename_editor.set_top_margin(0);
+    rename_editor.set_bottom_margin(0);
+    rename_editor.set_visible(false);
+    rename_editor.set_can_target(false);
+    rename_editor.add_css_class("rename-editor");
+    label_overlay.add_overlay(&rename_editor);
+
     inner.append(&img);
-    inner.append(&lbl);
+    inner.append(&label_overlay);
     outer.append(&inner);
-    (outer, folder_icon)
+    (outer, lbl, rename_editor, folder_icon)
 }
 
 impl App {
@@ -367,7 +384,8 @@ impl App {
 
         for info in &infos {
             let name = info.name().to_string_lossy().to_string();
-            let (widget, folder_icon) = build_item(info, &self.cfg, folder_texture.as_ref());
+            let (widget, label, rename_editor, folder_icon) =
+                build_item(info, &self.cfg, folder_texture.as_ref());
             let mut cell = (-1, -1);
             match st.positions.get(&name).copied() {
                 Some(c)
@@ -383,6 +401,8 @@ impl App {
                 name,
                 cell,
                 widget,
+                label,
+                rename_editor,
                 folder_icon,
             });
         }
