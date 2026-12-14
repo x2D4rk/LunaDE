@@ -41,6 +41,16 @@ popover.lunade-context-menu > contents {
     box-shadow: 0 7px 20px alpha(black, 0.48);
     padding: 5px;
 }
+popover.lunade-context-menu modelbutton:hover {
+    background-color: alpha(#4cc2ff, 0.42);
+    color: white;
+}
+popover.lunade-context-menu .lunade-menu-first:hover {
+    border-radius: 9px 9px 0 0;
+}
+popover.lunade-context-menu .lunade-menu-last:hover {
+    border-radius: 0 0 9px 9px;
+}
 "#;
 
     let display = gdk::Display::default().expect("no display");

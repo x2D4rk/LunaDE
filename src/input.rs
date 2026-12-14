@@ -42,6 +42,18 @@ pub(crate) fn make_menu(hidden: bool, show_grid: bool) -> gio::Menu {
     menu
 }
 
+fn collect_menu_buttons(widget: &gtk::Widget, buttons: &mut Vec<gtk::Widget>) {
+    if widget.type_().name() == "GtkModelButton" {
+        buttons.push(widget.clone());
+    }
+
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        collect_menu_buttons(&current, buttons);
+        child = current.next_sibling();
+    }
+}
+
 pub(crate) fn setup_mouse(
     app: &Rc<App>,
     window: &gtk::ApplicationWindow,
@@ -233,6 +245,14 @@ pub(crate) fn setup_mouse(
             let menu = make_menu(icons_hidden, show_grid);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
             pop.add_css_class("lunade-context-menu");
+            let mut menu_buttons = Vec::new();
+            collect_menu_buttons(pop.upcast_ref(), &mut menu_buttons);
+            if let Some(first) = menu_buttons.first() {
+                first.add_css_class("lunade-menu-first");
+            }
+            if let Some(last) = menu_buttons.last() {
+                last.add_css_class("lunade-menu-last");
+            }
             pop.set_parent(&app.root);
             pop.set_has_arrow(false);
             pop.set_halign(gtk::Align::Start);
