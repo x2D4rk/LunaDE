@@ -1,6 +1,6 @@
 use super::app::{schedule_reload, App, DragMode, State};
 use super::config::{desktop_dir, load_layout, Config};
-use super::input::{setup_actions, setup_keys, setup_mouse};
+use super::input::{setup_actions, setup_mouse};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
@@ -118,7 +118,6 @@ pub(crate) fn build_ui(gapp: &gtk::Application, cfg: &Config) {
 
     let group = setup_actions(&app, &window);
     setup_mouse(&app, &window, &group);
-    setup_keys(&app, &window, &group);
 
     // watch the folder for changes made elsewhere
     let monitor = gio::File::for_path(&dir)

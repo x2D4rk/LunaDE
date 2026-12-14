@@ -3,7 +3,7 @@
 //! * Shows ~/Desktop (or any folder) as icons on the BOTTOM layer
 //!   (above your wallpaper, below windows and bars).
 //! * Drag icons to any cell; positions are remembered between runs.
-//! * Right-click and keyboard actions provide common file operations.
+//! * Right-click provides common file operations.
 //! * Config: ~/.config/lunade/config.toml
 //!   Styling: ~/.config/lunade/style.css
 //!   Layout: ~/.config/lunade/positions.toml

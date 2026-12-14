@@ -357,29 +357,3 @@ pub(crate) fn setup_actions(
     window.insert_action_group("desk", Some(&group));
     group
 }
-
-pub(crate) fn setup_keys(
-    app: &Rc<App>,
-    window: &gtk::ApplicationWindow,
-    group: &gio::SimpleActionGroup,
-) {
-    let key = gtk::EventControllerKey::new();
-    let app = app.clone();
-    let group = group.clone();
-    key.connect_key_pressed(move |_, k, _, state| {
-        let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
-        if k == gdk::Key::Delete {
-            group.activate_action("trash", None);
-        } else if k == gdk::Key::F2 {
-            group.activate_action("rename", None);
-        } else if k == gdk::Key::Escape {
-            app.clear_selection();
-        } else if ctrl && (k == gdk::Key::a || k == gdk::Key::A) {
-            app.select_all();
-        } else {
-            return glib::Propagation::Proceed;
-        }
-        glib::Propagation::Stop
-    });
-    window.add_controller(key);
-}

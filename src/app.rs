@@ -132,23 +132,6 @@ impl App {
         }
     }
 
-    pub(crate) fn select_all(&self) {
-        if self.st.borrow().icons_hidden {
-            return;
-        }
-        for it in self.st.borrow_mut().items.iter_mut() {
-            it.selected = true;
-        }
-        self.refresh_selection_css();
-    }
-
-    pub(crate) fn clear_selection(&self) {
-        for it in self.st.borrow_mut().items.iter_mut() {
-            it.selected = false;
-        }
-        self.refresh_selection_css();
-    }
-
     pub(crate) fn selected_files(&self) -> Vec<(gio::File, String)> {
         self.st
             .borrow()
