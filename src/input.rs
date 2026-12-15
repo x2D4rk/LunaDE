@@ -1,4 +1,4 @@
-use super::app::{App, DragMode};
+use super::app::{schedule_reload, App, DragMode};
 use super::config::save_accent_color;
 use super::helpers::{action, open_file, prompt, set_enabled, unique_name, valid_name};
 use gtk::prelude::*;
@@ -56,6 +56,134 @@ fn collect_menu_buttons(widget: &gtk::Widget, buttons: &mut Vec<gtk::Widget>) {
         collect_menu_buttons(&current, buttons);
         child = current.next_sibling();
     }
+}
+
+fn finish_inline_rename(app: &Rc<App>, old_name: &str, editor: &gtk::TextView, commit: bool) {
+    if !gtk::prelude::WidgetExt::is_visible(editor) {
+        return;
+    }
+
+    if !commit {
+        editor.remove_css_class("error");
+        editor.set_cursor_visible(false);
+        editor.set_visible(false);
+        editor.set_can_target(false);
+        editor.queue_draw();
+        if let Some(item) = app
+            .st
+            .borrow()
+            .items
+            .iter()
+            .find(|item| item.name == old_name)
+        {
+            item.label.set_opacity(1.0);
+        }
+        return;
+    }
+
+    let buffer = editor.buffer();
+    let new_name = buffer
+        .text(&buffer.start_iter(), &buffer.end_iter(), true)
+        .to_string();
+    let show_error = |message: &str| {
+        editor.add_css_class("error");
+        eprintln!("lunade: {message}");
+        editor.grab_focus();
+    };
+    editor.remove_css_class("error");
+    if !valid_name(&new_name) {
+        show_error("Enter a valid file name.");
+        return;
+    }
+    if new_name != old_name {
+        let destination = app.dir.join(&new_name);
+        if destination.exists() {
+            show_error("An item with that name already exists.");
+            return;
+        }
+        if let Err(error) = std::fs::rename(app.dir.join(old_name), &destination) {
+            show_error(&format!("Could not rename item: {error}"));
+            return;
+        }
+
+        {
+            let mut st = app.st.borrow_mut();
+            if let Some(cell) = st.positions.remove(old_name) {
+                st.positions.insert(new_name.clone(), cell);
+            }
+            if let Some(item) = st.items.iter_mut().find(|item| item.name == old_name) {
+                item.name = new_name.clone();
+                item.file = gio::File::for_path(destination);
+                item.label.set_text(&new_name);
+            }
+        }
+        app.save_positions();
+        schedule_reload(app);
+    }
+
+    editor.set_visible(false);
+    editor.set_cursor_visible(false);
+    editor.set_can_target(false);
+    editor.queue_draw();
+    if let Some(item) = app
+        .st
+        .borrow()
+        .items
+        .iter()
+        .find(|item| item.name == new_name)
+    {
+        item.label.set_opacity(1.0);
+    }
+}
+
+fn start_inline_rename(app: &Rc<App>, old_name: &str) {
+    let editor = {
+        let st = app.st.borrow();
+        let Some(item) = st.items.iter().find(|item| item.name == old_name) else {
+            return;
+        };
+        item.label.set_opacity(0.0);
+        item.rename_editor.buffer().set_text(old_name);
+        item.rename_editor.set_cursor_visible(true);
+        item.rename_editor.set_visible(true);
+        item.rename_editor.set_can_target(true);
+        item.rename_editor.clone()
+    };
+
+    {
+        let app = app.clone();
+        let old_name = old_name.to_string();
+        let editor_for_focus = editor.clone();
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(move |_| {
+            finish_inline_rename(&app, &old_name, &editor_for_focus, true);
+        });
+        editor.add_controller(focus);
+    }
+    {
+        let app = app.clone();
+        let old_name = old_name.to_string();
+        let editor_for_key = editor.clone();
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| match key {
+            gdk::Key::Escape => {
+                finish_inline_rename(&app, &old_name, &editor_for_key, false);
+                glib::Propagation::Stop
+            }
+            gdk::Key::Return | gdk::Key::KP_Enter => {
+                finish_inline_rename(&app, &old_name, &editor_for_key, true);
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        });
+        editor.add_controller(keys);
+    }
+
+    editor.grab_focus();
+    let buffer = editor.buffer();
+    let end = buffer.end_iter();
+    buffer.place_cursor(&end);
 }
 
 #[allow(deprecated)]
@@ -425,23 +553,7 @@ pub(crate) fn setup_actions(
             if items.len() != 1 {
                 return;
             }
-            let old_name = items[0].1.clone();
-            let a2 = a.clone();
-            let initial = old_name.clone();
-            prompt("Rename", &initial, move |n| {
-                if valid_name(&n) && n != old_name {
-                    let old = a2.dir.join(&old_name);
-                    if std::fs::rename(&old, a2.dir.join(&n)).is_ok() {
-                        {
-                            let mut st = a2.st.borrow_mut();
-                            if let Some(c) = st.positions.remove(&old_name) {
-                                st.positions.insert(n.clone(), c);
-                            }
-                        }
-                        a2.save_positions();
-                    }
-                }
-            });
+            start_inline_rename(&a, &items[0].1);
         });
     }
     {

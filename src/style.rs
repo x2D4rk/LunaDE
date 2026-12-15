@@ -18,6 +18,17 @@ window.lunade, window.lunade overlay { background: transparent; }
     box-shadow: inset 0 0 0 1px alpha(#4cc2ff, 0.70);
 }
 .desk-item label { color: white; text-shadow: 0 1px 3px rgba(0,0,0,0.9); }
+.desk-item textview.rename-editor,
+.desk-item textview.rename-editor text {
+    background-color: transparent;
+    color: white;
+    font: inherit;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    caret-color: white;
+}
 
 /* Near-invisible backdrop: guarantees the window always has something to paint,
    so GTK keeps repainting (and clearing old icons) when icons are hidden. */
