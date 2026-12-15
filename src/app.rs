@@ -203,6 +203,7 @@ fn build_item(
     rename_editor.set_right_margin(0);
     rename_editor.set_top_margin(0);
     rename_editor.set_bottom_margin(0);
+    rename_editor.set_cursor_visible(false);
     rename_editor.set_visible(false);
     rename_editor.set_can_target(false);
     rename_editor.add_css_class("rename-editor");

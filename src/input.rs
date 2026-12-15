@@ -65,8 +65,10 @@ fn finish_inline_rename(app: &Rc<App>, old_name: &str, editor: &gtk::TextView, c
 
     if !commit {
         editor.remove_css_class("error");
+        editor.set_cursor_visible(false);
         editor.set_visible(false);
         editor.set_can_target(false);
+        editor.queue_draw();
         if let Some(item) = app
             .st
             .borrow()
@@ -120,7 +122,9 @@ fn finish_inline_rename(app: &Rc<App>, old_name: &str, editor: &gtk::TextView, c
     }
 
     editor.set_visible(false);
+    editor.set_cursor_visible(false);
     editor.set_can_target(false);
+    editor.queue_draw();
     if let Some(item) = app
         .st
         .borrow()
@@ -140,6 +144,7 @@ fn start_inline_rename(app: &Rc<App>, old_name: &str) {
         };
         item.label.set_opacity(0.0);
         item.rename_editor.buffer().set_text(old_name);
+        item.rename_editor.set_cursor_visible(true);
         item.rename_editor.set_visible(true);
         item.rename_editor.set_can_target(true);
         item.rename_editor.clone()
