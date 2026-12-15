@@ -298,6 +298,40 @@ pub(crate) fn setup_mouse(
     window: &gtk::ApplicationWindow,
     group: &gio::SimpleActionGroup,
 ) {
+    // Clicks on the desktop do not always move keyboard focus away from the editor.
+    // End editing explicitly when a click lands outside the active title.
+    let desktop_click = gtk::GestureClick::new();
+    desktop_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    {
+        let app = app.clone();
+        let canvas = app.canvas.clone();
+        desktop_click.connect_pressed(move |_, _, x, y| {
+            let active = {
+                let st = app.st.borrow();
+                st.items
+                    .iter()
+                    .find(|item| gtk::prelude::WidgetExt::is_visible(&item.rename_editor))
+                    .map(|item| (item.name.clone(), item.rename_editor.clone()))
+            };
+            let Some((name, editor)) = active else {
+                return;
+            };
+            let inside_editor = canvas
+                .compute_point(&editor, &gtk::graphene::Point::new(x as f32, y as f32))
+                .map(|point| {
+                    point.x() >= 0.0
+                        && point.y() >= 0.0
+                        && point.x() < editor.width() as f32
+                        && point.y() < editor.height() as f32
+                })
+                .unwrap_or(false);
+            if !inside_editor {
+                finish_inline_rename(&app, &name, &editor, true);
+            }
+        });
+    }
+    app.canvas.add_controller(desktop_click);
+
     // ---- left button: select / drag icons / rubber-band
     let drag = gtk::GestureDrag::builder().button(1).build();
 
